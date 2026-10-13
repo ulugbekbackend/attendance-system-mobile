@@ -1,0 +1,57 @@
+# --- Sirlar va muhit ---
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.pfx
+*.crt
+secrets/
+
+# --- Ichki hujjatlar va yordamchi fayllar (faqat lokal) ---
+docs/
+CLAUDE.local.md
+.claude/
+
+# --- IDE va workspace ---
+.vscode/
+.idea/
+*.code-workspace
+*.swp
+
+# --- OS fayllari ---
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# --- Loglar, vaqtinchalik fayllar, backup ---
+*.log
+logs/
+tmp/
+*.tmp
+*.bak
+backups/
+*.dump
+*.sql.gz
+
+# --- Flutter / Android / iOS ---
+build/
+.dart_tool/
+.flutter-plugins
+.flutter-plugins-dependencies
+.packages
+.pub-cache/
+.pub/
+android/local.properties
+android/key.properties
+android/.gradle/
+*.jks
+*.keystore
+*.apk
+*.aab
+google-services.json
+ios/Pods/
+ios/Flutter/Generated.xcconfig
+ios/Flutter/flutter_export_environment.sh
+*.iml
