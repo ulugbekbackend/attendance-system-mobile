@@ -1,0 +1,124 @@
+import 'package:dio/dio.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:attendance/core/api/api_error.dart';
+import 'package:attendance/core/router/router.dart';
+import 'package:attendance/core/time.dart';
+import 'package:attendance/features/attendance/attendance.dart';
+import 'package:attendance/features/auth/session.dart';
+import 'package:attendance/features/profile/me.dart';
+
+Me makeMe({bool consent = true, bool enrolled = true}) => Me.fromJson({
+      'server_time': '2026-10-12T08:30:00+05:00',
+      'first_name': 'Ali',
+      'last_name': 'Valiyev',
+      'position': '',
+      'branch': {'name': 'Bosh ofis', 'lat': 41.3, 'lng': 69.2, 'radius_m': 100},
+      'shift': {'name': '9:00-18:00'},
+      'today_shift': {'start': '2026-10-12T09:00:00+05:00', 'end': '2026-10-12T18:00:00+05:00'},
+      'is_enrolled': enrolled,
+      'can_enroll': !enrolled,
+      'has_consent': consent,
+    });
+
+void main() {
+  group('ApiError', () {
+    test('backend xato formatini o\'qiydi', () {
+      final request = RequestOptions(path: '/attendance/check-in/');
+      final error = DioException(
+        requestOptions: request,
+        response: Response(
+          requestOptions: request,
+          statusCode: 422,
+          data: {
+            'code': 'out_of_range',
+            'message': 'Ofisdan 213 m uzoqdasiz (ruxsat etilgan: 100 m).',
+            'details': {'distance_m': 213},
+          },
+        ),
+      );
+
+      final apiError = ApiError.from(error);
+
+      expect(apiError.code, 'out_of_range');
+      expect(apiError.message, contains('213 m'));
+      expect(apiError.details['distance_m'], 213);
+      expect(apiError.statusCode, 422);
+    });
+
+    test('tarmoq xatosi', () {
+      final error = DioException(requestOptions: RequestOptions(), type: DioExceptionType.connectionError);
+
+      expect(ApiError.from(error).code, 'network');
+    });
+  });
+
+  group('vaqt', () {
+    test('server vaqti Toshkent bo\'yicha ko\'rsatiladi (telefon vaqt zonasiga bog\'liq emas)', () {
+      expect(formatTime(DateTime.parse('2026-10-12T04:25:00Z')), '09:25');
+      expect(formatTime(DateTime.parse('2026-10-12T09:25:00+05:00')), '09:25');
+      expect(formatTime(null), '—');
+    });
+  });
+
+  group('CheckResult', () {
+    test('qayta urinish faqat tuzatsa bo\'ladigan holatlarda', () {
+      CheckResult result(String code) => CheckResult(success: false, code: code, message: '');
+
+      expect(result('face_mismatch').canRetry, isTrue);
+      expect(result('network').canRetry, isTrue);
+      expect(result('already_done').canRetry, isFalse);
+      expect(result('not_work_day').canRetry, isFalse);
+      expect(CheckResult(success: true, code: 'ok', message: '').canRetry, isFalse);
+    });
+  });
+
+  group('router', () {
+    String? redirect(SessionStatus session, AsyncValue<Me> me, String location) =>
+        resolveRedirect(session: session, me: me, location: location);
+
+    test('kirmagan foydalanuvchi — login', () {
+      expect(redirect(SessionStatus.loggedOut, const AsyncLoading(), '/home'), '/login');
+      expect(redirect(SessionStatus.loggedOut, const AsyncLoading(), '/login'), isNull);
+    });
+
+    test('profil yuklanayotganda — splash', () {
+      expect(redirect(SessionStatus.loggedIn, const AsyncLoading(), '/home'), '/splash');
+      expect(redirect(SessionStatus.unknown, const AsyncLoading(), '/home'), '/splash');
+    });
+
+    test('rozilik, keyin enroll, keyin bosh sahifa', () {
+      expect(redirect(SessionStatus.loggedIn, AsyncData(makeMe(consent: false, enrolled: false)), '/home'), '/consent');
+      expect(redirect(SessionStatus.loggedIn, AsyncData(makeMe(enrolled: false)), '/consent'), '/enroll');
+      expect(redirect(SessionStatus.loggedIn, AsyncData(makeMe()), '/enroll'), '/home');
+      expect(redirect(SessionStatus.loggedIn, AsyncData(makeMe()), '/history'), isNull);
+    });
+  });
+
+  group('Today', () {
+    test('tugmalar holati', () {
+      Today today(Map<String, dynamic>? attendance, {bool workDay = true}) => Today.fromJson({
+            'server_time': '2026-10-12T09:00:00+05:00',
+            'shift_start': workDay ? '2026-10-12T09:00:00+05:00' : null,
+            'shift_end': workDay ? '2026-10-12T18:00:00+05:00' : null,
+            'attendance': attendance,
+          });
+      final checkedIn = {
+        'date': '2026-10-12',
+        'status': 'present',
+        'check_in_at': '2026-10-12T09:25:00+05:00',
+        'check_in_status': 'late',
+        'late_minutes': 25,
+        'check_out_at': null,
+        'check_out_status': '',
+        'early_leave_minutes': 0,
+        'overtime_minutes': 0,
+      };
+
+      expect((today(null).canCheckIn, today(null).canCheckOut), (true, false));
+      expect((today(checkedIn).canCheckIn, today(checkedIn).canCheckOut), (false, true));
+      expect(today(null, workDay: false).canCheckIn, isFalse);
+      expect(today(checkedIn).attendance!.isLate, isTrue);
+    });
+  });
+}
