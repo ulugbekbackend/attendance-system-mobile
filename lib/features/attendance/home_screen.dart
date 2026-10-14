@@ -6,16 +6,19 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../core/api/api_error.dart';
+import '../../core/theme.dart';
 import '../../core/time.dart';
 import '../../core/widgets/dialogs.dart';
-import '../auth/session.dart';
+import '../../core/widgets/ui.dart';
 import '../camera/camera_screen.dart';
 import '../camera/liveness.dart';
+import '../profile/me.dart';
 import '../profile/me_provider.dart';
 import 'attendance.dart';
 import 'attendance_repository.dart';
 import 'server_clock.dart';
 
+/// Bosh sahifa: salomlashish, jonli (server) vaqt, Keldim / Ketdim, bugungi holat.
 class HomeScreen extends ConsumerStatefulWidget {
   const HomeScreen({super.key});
 
@@ -51,7 +54,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> with WidgetsBindingObse
   /// Pastga tortib yangilash: profil ham (filial nomi, smena admin'da o'zgargan bo'lishi mumkin).
   Future<void> _refresh() => Future.wait([ref.refresh(meProvider.future), ref.refresh(todayProvider.future)]);
 
-  /// Keldim / Ketdim: kamera → (joylashuv + nonce + yuborish) → natija.
+  /// Keldim / Ketdim: harakat → kamera → (joylashuv + yuborish) → natija.
   Future<void> _check(CheckKind kind) async {
     if (_busy) return;
     // Birinchi kelish / oxirgi ketish: ketish qayta bosilsa — oxirgisi yoziladi, lekin avval tasdiqlanadi.
@@ -74,7 +77,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> with WidgetsBindingObse
     final photo = await Navigator.of(context).push<Uint8List>(
       MaterialPageRoute(
         builder: (_) => CameraScreen(
-          title: kind == CheckKind.checkIn ? 'Keldim' : 'Ketdim',
+          title: kind == CheckKind.checkIn ? 'Kelishni tasdiqlash' : 'Ketishni tasdiqlash',
           challenge: livenessActionFromApi(challenge.action),
         ),
       ),
@@ -87,7 +90,9 @@ class _HomeScreenState extends ConsumerState<HomeScreen> with WidgetsBindingObse
       final location = await obtainLocation(context);
       if (location == null) return;
       final result = await repository.check(kind, photo, location, nonce: challenge.nonce, action: challenge.action);
-      ref.invalidate(todayProvider);
+      ref
+        ..invalidate(todayProvider)
+        ..invalidate(statsProvider);
       if (!mounted) return;
       final retry = await context.push<bool>('/result', extra: result);
       if (retry == true && mounted) unawaited(_check(kind));
@@ -118,161 +123,276 @@ class _HomeScreenState extends ConsumerState<HomeScreen> with WidgetsBindingObse
   Widget build(BuildContext context) {
     final me = ref.watch(meProvider).value;
     final today = ref.watch(todayProvider);
-    return Scaffold(
-      appBar: AppBar(
-        title: Text(me?.fullName ?? 'Attendance'),
-        actions: [
-          IconButton(tooltip: 'Tarix', icon: const Icon(Icons.history), onPressed: () => context.push('/history')),
-          IconButton(
-            tooltip: 'Chiqish',
-            icon: const Icon(Icons.logout),
-            onPressed: () => ref.read(sessionProvider.notifier).logout(),
-          ),
-        ],
-      ),
-      body: Stack(
-        children: [
-          RefreshIndicator(
-            onRefresh: _refresh,
-            child: today.when(
-              loading: () => const Center(child: CircularProgressIndicator()),
-              error: (e, _) => ListView(
-                padding: const EdgeInsets.all(24),
-                children: [
-                  Text(ApiError.from(e).message, textAlign: TextAlign.center),
-                  TextButton(onPressed: () => ref.invalidate(todayProvider), child: const Text('Qayta urinish')),
-                ],
-              ),
-              data: (data) => _TodayView(today: data, branch: me?.branch.name, onCheck: _busy ? null : _check),
+    return Stack(
+      children: [
+        RefreshIndicator(
+          onRefresh: _refresh,
+          child: today.when(
+            loading: () => const Center(child: CircularProgressIndicator()),
+            error: (e, _) => ListView(
+              padding: const EdgeInsets.all(24),
+              children: [
+                Text(ApiError.from(e).message, textAlign: TextAlign.center),
+                TextButton(onPressed: () => ref.invalidate(todayProvider), child: const Text('Qayta urinish')),
+              ],
             ),
+            data: (data) => _HomeContent(today: data, me: me, onCheck: _busy ? null : _check),
           ),
-          if (_busy)
-            const ColoredBox(
-              color: Colors.black38,
-              child: Center(
-                child: Card(
-                  child: Padding(
-                    padding: EdgeInsets.all(24),
-                    child: Column(mainAxisSize: MainAxisSize.min, children: [
-                      CircularProgressIndicator(),
-                      SizedBox(height: 16),
-                      Text('Tekshirilmoqda...'),
-                    ]),
+        ),
+        if (_busy)
+          const ColoredBox(
+            color: Colors.black38,
+            child: Center(
+              child: Card(
+                child: Padding(
+                  padding: EdgeInsets.all(24),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [CircularProgressIndicator(), SizedBox(height: 16), Text('Tekshirilmoqda...')],
                   ),
                 ),
               ),
             ),
+          ),
+      ],
+    );
+  }
+}
+
+class _HomeContent extends StatelessWidget {
+  const _HomeContent({required this.today, required this.me, required this.onCheck});
+
+  final Today today;
+  final Me? me;
+  final void Function(CheckKind)? onCheck;
+
+  @override
+  Widget build(BuildContext context) {
+    final record = today.attendance;
+    return ListView(
+      padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
+      children: [
+        _GreetingCard(today: today, me: me),
+        const SizedBox(height: 16),
+        _ClockCard(today: today, onCheck: onCheck),
+        const SizedBox(height: 20),
+        Row(
+          children: [
+            const Text('Bugungi holat', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800)),
+            const Spacer(),
+            if (today.isWorkDay)
+              Text(
+                'Standart reja: ${shiftHours(today.shiftStart, today.shiftEnd)}',
+                style: const TextStyle(color: AppColors.primary, fontWeight: FontWeight.w600, fontSize: 12),
+              ),
+          ],
+        ),
+        const SizedBox(height: 10),
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Expanded(
+              child: _TimeCard(
+                title: 'Kelish vaqti',
+                icon: Icons.login,
+                time: record?.checkInAt,
+                planned: today.shiftStart,
+                badge: record?.checkInAt == null
+                    ? null
+                    : record!.isLate
+                        ? StatusBadge('${formatDuration(record.lateMinutes)} kech', tone: BadgeTone.danger)
+                        : const StatusBadge("O'z vaqtida"),
+              ),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: _TimeCard(
+                title: 'Ketish vaqti',
+                icon: Icons.logout,
+                time: record?.checkOutAt,
+                planned: today.shiftEnd,
+                badge: record?.checkOutAt == null
+                    ? (record?.checkInAt != null ? const StatusBadge('Kutilmoqda', tone: BadgeTone.neutral) : null)
+                    : record!.leftEarly
+                        ? StatusBadge('${formatDuration(record.earlyLeaveMinutes)} erta', tone: BadgeTone.warning)
+                        : const StatusBadge('Normal'),
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 16),
+        const InfoNote(
+          title: 'Muhim eslatma',
+          body: "Davomatni qayd etish uchun ofis hududida (geolokatsiya) bo'lishingiz va yuzingiz tasdiqlanishi shart.",
+        ),
+      ],
+    );
+  }
+}
+
+class _GreetingCard extends StatelessWidget {
+  const _GreetingCard({required this.today, required this.me});
+
+  final Today today;
+  final Me? me;
+
+  @override
+  Widget build(BuildContext context) {
+    final name = me?.firstName.isNotEmpty == true ? me!.firstName : 'xodim';
+    return AppCard(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            'Assalomu alaykum, $name',
+            style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w800, color: AppColors.text),
+          ),
+          const SizedBox(height: 8),
+          Wrap(
+            spacing: 8,
+            runSpacing: 6,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const Icon(Icons.calendar_today_outlined, size: 16, color: AppColors.textMuted),
+                  const SizedBox(width: 6),
+                  Text('Bugun: ${formatServerDate(today.serverTime)}', style: const TextStyle(color: AppColors.textMuted)),
+                ],
+              ),
+              if (today.isWorkDay)
+                StatusBadge(
+                  '${formatTime(today.shiftStart)} - ${formatTime(today.shiftEnd)}',
+                  tone: BadgeTone.info,
+                  icon: Icons.schedule,
+                ),
+            ],
+          ),
+          if (me != null) ...[
+            const SizedBox(height: 6),
+            Row(
+              children: [
+                const Icon(Icons.apartment_outlined, size: 16, color: AppColors.textMuted),
+                const SizedBox(width: 6),
+                Expanded(child: Text(me!.branch.name, style: const TextStyle(color: AppColors.textMuted))),
+              ],
+            ),
+          ],
         ],
       ),
     );
   }
 }
 
-class _TodayView extends StatelessWidget {
-  const _TodayView({required this.today, required this.branch, required this.onCheck});
+class _ClockCard extends StatelessWidget {
+  const _ClockCard({required this.today, required this.onCheck});
 
   final Today today;
-  final String? branch;
   final void Function(CheckKind)? onCheck;
 
+  String get _status {
+    final record = today.attendance;
+    if (!today.isWorkDay) return 'Bugun dam olish kuni';
+    if (record?.checkInAt == null) return 'Kelganingizni tasdiqlang va ish kunini boshlang';
+    if (record?.checkOutAt == null) return 'Ish kuni davom etmoqda';
+    return 'Ish kuni yakunlandi';
+  }
+
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final record = today.attendance;
-    return ListView(
-      padding: const EdgeInsets.all(16),
-      children: [
-        ServerClock(serverTime: today.serverTime),
-        if (branch != null) Text(branch!, textAlign: TextAlign.center, style: theme.textTheme.bodyMedium),
-        const SizedBox(height: 8),
-        Text(
-          today.isWorkDay
-              ? 'Ish vaqti: ${formatTime(today.shiftStart)} – ${formatTime(today.shiftEnd)}'
-              : 'Bugun dam olish kuni',
-          textAlign: TextAlign.center,
-          style: theme.textTheme.titleMedium,
+    final checkedOut = today.attendance?.checkOutAt != null;
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        gradient: const LinearGradient(
+          colors: [Color(0xFFE6F0FC), Color(0xFFD3E5FA)],
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
         ),
-        const SizedBox(height: 16),
-        Card(
-          child: Padding(
-            padding: const EdgeInsets.all(16),
-            child: Column(
-              children: [
-                _Row(
-                  label: 'Keldi',
-                  value: formatTime(record?.checkInAt),
-                  note: record == null ? null : (record.isLate ? '${formatDuration(record.lateMinutes)} kechikdi' : "o'z vaqtida"),
-                  warn: record?.isLate ?? false,
-                ),
-                const Divider(),
-                _Row(
-                  label: 'Ketdi',
-                  value: formatTime(record?.checkOutAt),
-                  note: record?.checkOutAt == null
-                      ? null
-                      : (record!.leftEarly ? '${formatDuration(record.earlyLeaveMinutes)} erta' : null),
-                  warn: record?.leftEarly ?? false,
-                ),
-              ],
+        borderRadius: BorderRadius.circular(20),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(20, 16, 20, 20),
+        child: Column(
+          children: [
+            const StatusBadge('JONLI VAQT', tone: BadgeTone.neutral),
+            const SizedBox(height: 8),
+            ServerClock(
+              serverTime: today.serverTime,
+              showSeconds: true,
+              showDate: false,
+              style: const TextStyle(fontSize: 44, fontWeight: FontWeight.w800, color: AppColors.primaryDark),
+            ),
+            const SizedBox(height: 4),
+            Text(
+              _status,
+              textAlign: TextAlign.center,
+              style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600, color: AppColors.text),
+            ),
+            const SizedBox(height: 16),
+            if (today.canCheckIn) ...[
+              FilledButton.icon(
+                onPressed: onCheck == null ? null : () => onCheck!(CheckKind.checkIn),
+                icon: const Icon(Icons.face_retouching_natural),
+                label: const Text('Yuz orqali tasdiqlash'),
+                style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(60)),
+              ),
+              const SizedBox(height: 10),
+              const OutlinedButton(onPressed: null, child: Text('Ketishni qayd etish')),
+            ] else if (today.canCheckOut)
+              FilledButton.icon(
+                onPressed: onCheck == null ? null : () => onCheck!(CheckKind.checkOut),
+                icon: const Icon(Icons.logout),
+                label: Text(checkedOut ? 'Ketish vaqtini yangilash' : 'Ketishni qayd etish'),
+                style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(60)),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _TimeCard extends StatelessWidget {
+  const _TimeCard({required this.title, required this.icon, required this.time, required this.planned, this.badge});
+
+  final String title;
+  final IconData icon;
+  final DateTime? time;
+  final DateTime? planned;
+  final Widget? badge;
+
+  @override
+  Widget build(BuildContext context) {
+    return AppCard(
+      padding: const EdgeInsets.all(14),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Expanded(child: Text(title, style: const TextStyle(fontWeight: FontWeight.w600, color: AppColors.textMuted))),
+              Container(
+                padding: const EdgeInsets.all(4),
+                decoration: BoxDecoration(color: AppColors.infoBg, borderRadius: BorderRadius.circular(8)),
+                child: Icon(icon, size: 16, color: AppColors.primary),
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          Text(
+            time == null ? '--:--' : formatTime(time),
+            style: TextStyle(
+              fontSize: 28,
+              fontWeight: FontWeight.w800,
+              color: time == null ? AppColors.textMuted : AppColors.text,
             ),
           ),
-        ),
-        const SizedBox(height: 24),
-        _BigButton(
-          label: 'Keldim',
-          icon: Icons.login,
-          onPressed: today.canCheckIn && onCheck != null ? () => onCheck!(CheckKind.checkIn) : null,
-        ),
-        const SizedBox(height: 16),
-        _BigButton(
-          label: record?.checkOutAt == null ? 'Ketdim' : 'Ketdim (yangilash)',
-          icon: Icons.logout,
-          onPressed: today.canCheckOut && onCheck != null ? () => onCheck!(CheckKind.checkOut) : null,
-        ),
-      ],
-    );
-  }
-}
-
-class _Row extends StatelessWidget {
-  const _Row({required this.label, required this.value, this.note, this.warn = false});
-
-  final String label;
-  final String value;
-  final String? note;
-  final bool warn;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    return Row(
-      children: [
-        Expanded(child: Text(label, style: theme.textTheme.titleMedium)),
-        if (note != null)
-          Padding(
-            padding: const EdgeInsets.only(right: 12),
-            child: Text(note!, style: TextStyle(color: warn ? theme.colorScheme.error : Colors.green.shade700)),
-          ),
-        Text(value, style: theme.textTheme.titleLarge),
-      ],
-    );
-  }
-}
-
-class _BigButton extends StatelessWidget {
-  const _BigButton({required this.label, required this.icon, required this.onPressed});
-
-  final String label;
-  final IconData icon;
-  final VoidCallback? onPressed;
-
-  @override
-  Widget build(BuildContext context) {
-    return FilledButton.icon(
-      onPressed: onPressed,
-      icon: Icon(icon, size: 28),
-      label: Text(label, style: const TextStyle(fontSize: 22)),
-      style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(72)),
+          const SizedBox(height: 8),
+          Text('Rejali: ${formatTime(planned)}', style: const TextStyle(fontSize: 12, color: AppColors.textMuted)),
+          if (badge != null) ...[const SizedBox(height: 6), badge!],
+        ],
+      ),
     );
   }
 }

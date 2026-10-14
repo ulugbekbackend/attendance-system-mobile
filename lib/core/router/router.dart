@@ -3,14 +3,13 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../features/attendance/attendance.dart';
-import '../../features/attendance/home_screen.dart';
 import '../../features/attendance/result_screen.dart';
 import '../../features/auth/login_screen.dart';
 import '../../features/auth/session.dart';
 import '../../features/auth/splash_screen.dart';
 import '../../features/consent/consent_screen.dart';
 import '../../features/enroll/enroll_screen.dart';
-import '../../features/history/history_screen.dart';
+import '../../features/main_shell.dart';
 import '../../features/profile/me.dart';
 import '../../features/profile/me_provider.dart';
 
@@ -57,8 +56,8 @@ final routerProvider = Provider<GoRouter>((ref) {
       GoRoute(path: '/login', builder: (_, _) => const LoginScreen()),
       GoRoute(path: '/consent', builder: (_, _) => const ConsentScreen()),
       GoRoute(path: '/enroll', builder: (_, _) => const EnrollScreen()),
-      GoRoute(path: '/home', builder: (_, _) => const HomeScreen()),
-      GoRoute(path: '/history', builder: (_, _) => const HistoryScreen()),
+      GoRoute(path: '/home', builder: (_, _) => const MainShell()),
+      GoRoute(path: '/history', builder: (_, _) => const MainShell(initialTab: 1)),
       GoRoute(path: '/result', builder: (_, state) => ResultScreen(result: state.extra! as CheckResult)),
     ],
   );

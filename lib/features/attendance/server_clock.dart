@@ -29,9 +29,19 @@ class StopwatchTimer implements ElapsedTimer {
 /// Har yangi `server_time` kelganda (yangilash, check-in, ilova fondan qaytishi) taymer nolga tushiriladi —
 /// aks holda eski o'tgan vaqt yangi server vaqtiga qo'shilib, soat oldinga sakraydi.
 class ServerClock extends StatefulWidget {
-  const ServerClock({super.key, required this.serverTime, this.timerFactory});
+  const ServerClock({
+    super.key,
+    required this.serverTime,
+    this.timerFactory,
+    this.showSeconds = false,
+    this.showDate = true,
+    this.style,
+  });
 
   final DateTime serverTime;
+  final bool showSeconds;
+  final bool showDate;
+  final TextStyle? style;
   final ElapsedTimer Function()? timerFactory;
 
   @override
@@ -66,8 +76,12 @@ class _ServerClockState extends State<ServerClock> {
     final local = toTashkent(now);
     return Column(
       children: [
-        Text(formatTime(now), style: Theme.of(context).textTheme.displayMedium),
-        Text(formatDate(DateTime(local.year, local.month, local.day)), style: Theme.of(context).textTheme.titleSmall),
+        Text(
+          widget.showSeconds ? formatTimeSeconds(now) : formatTime(now),
+          style: widget.style ?? Theme.of(context).textTheme.displayMedium,
+        ),
+        if (widget.showDate)
+          Text(formatDate(DateTime(local.year, local.month, local.day)), style: Theme.of(context).textTheme.titleSmall),
       ],
     );
   }

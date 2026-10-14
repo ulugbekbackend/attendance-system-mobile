@@ -12,7 +12,10 @@ final attendanceRepositoryProvider = Provider((ref) => AttendanceRepository(ref)
 
 final todayProvider = FutureProvider<Today>((ref) => ref.read(attendanceRepositoryProvider).today());
 
-enum CheckKind { checkIn, checkOut }
+/// Joriy oy ko'rsatkichlari (oy server vaqti bo'yicha).
+final statsProvider = FutureProvider<MonthlyStats>((ref) => ref.read(attendanceRepositoryProvider).stats());
+
+enum HistoryFilter { all, onTime, late }
 
 class AttendanceRepository {
   AttendanceRepository(this._ref);
@@ -26,12 +29,29 @@ class AttendanceRepository {
         return Today.fromJson(response.data!);
       });
 
-  Future<({List<Attendance> items, bool hasMore})> history({int page = 1}) => _guard(() async {
-        // Sana oralig'i server'da (standart: oxirgi 30 kun) — telefon soatiga bog'liq emas.
-        final response = await _dio.get<Map<String, dynamic>>('/attendance/history/', queryParameters: {'page': page});
+  /// Sana oralig'i server bergan qiymatlardan (oylik statistika) — telefon soatiga bog'liq emas.
+  Future<({List<Attendance> items, bool hasMore})> history({
+    int page = 1,
+    HistoryFilter filter = HistoryFilter.all,
+    String? from,
+    String? to,
+  }) =>
+      _guard(() async {
+        final response = await _dio.get<Map<String, dynamic>>('/attendance/history/', queryParameters: {
+          'page': page,
+          'from': ?from,
+          'to': ?to,
+          if (filter == HistoryFilter.onTime) 'filter': 'on_time',
+          if (filter == HistoryFilter.late) 'filter': 'late',
+        });
         final data = response.data!;
         final items = (data['results'] as List).map((e) => Attendance.fromJson(e as Map<String, dynamic>)).toList();
         return (items: items, hasMore: data['next'] != null);
+      });
+
+  Future<MonthlyStats> stats() => _guard(() async {
+        final response = await _dio.get<Map<String, dynamic>>('/attendance/stats/');
+        return MonthlyStats.fromJson(response.data!);
       });
 
   /// Kamerani ochishdan oldin: bir martalik nonce va server tanlagan harakat (90 s yashaydi).
@@ -63,11 +83,20 @@ class AttendanceRepository {
         success: true,
         code: 'ok',
         message: data['message'] as String,
+        kind: kind,
         attendance: Attendance.fromJson(data['attendance'] as Map<String, dynamic>),
+        accuracyM: location.accuracy,
       );
     } on Exception catch (error) {
       final apiError = ApiError.from(error);
-      return CheckResult(success: false, code: apiError.code, message: apiError.message);
+      return CheckResult(
+        success: false,
+        code: apiError.code,
+        message: apiError.message,
+        kind: kind,
+        details: apiError.details,
+        accuracyM: location.accuracy,
+      );
     }
   }
 
