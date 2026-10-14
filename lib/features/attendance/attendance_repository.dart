@@ -1,0 +1,88 @@
+import 'dart:typed_data';
+
+import 'package:dio/dio.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../../core/api/api_error.dart';
+import '../../core/device/location.dart';
+import '../auth/session.dart';
+import 'attendance.dart';
+
+final attendanceRepositoryProvider = Provider((ref) => AttendanceRepository(ref));
+
+final todayProvider = FutureProvider<Today>((ref) => ref.read(attendanceRepositoryProvider).today());
+
+enum CheckKind { checkIn, checkOut }
+
+class AttendanceRepository {
+  AttendanceRepository(this._ref);
+
+  final Ref _ref;
+
+  Dio get _dio => _ref.read(apiClientProvider).dio;
+
+  Future<Today> today() => _guard(() async {
+        final response = await _dio.get<Map<String, dynamic>>('/attendance/today/');
+        return Today.fromJson(response.data!);
+      });
+
+  Future<({List<Attendance> items, bool hasMore})> history({int page = 1}) => _guard(() async {
+        // Sana oralig'i server'da (standart: oxirgi 30 kun) — telefon soatiga bog'liq emas.
+        final response = await _dio.get<Map<String, dynamic>>('/attendance/history/', queryParameters: {'page': page});
+        final data = response.data!;
+        final items = (data['results'] as List).map((e) => Attendance.fromJson(e as Map<String, dynamic>)).toList();
+        return (items: items, hasMore: data['next'] != null);
+      });
+
+  /// Rasm tayyor bo'lgandan keyin chaqiriladi: nonce olinadi va darhol yuboriladi (nonce 60 s yashaydi).
+  /// Vaqt yuborilmaydi — server o'z vaqtini yozadi.
+  Future<CheckResult> check(CheckKind kind, Uint8List photo, LocationData location) async {
+    try {
+      final challenge = await _dio.post<Map<String, dynamic>>('/attendance/challenge/');
+      final form = FormData.fromMap({
+        ...location.toForm(),
+        'nonce': challenge.data!['nonce'],
+        'photo': MultipartFile.fromBytes(photo, filename: 'selfie.jpg', contentType: DioMediaType('image', 'jpeg')),
+      });
+      final path = kind == CheckKind.checkIn ? '/attendance/check-in/' : '/attendance/check-out/';
+      final response = await _dio.post<Map<String, dynamic>>(path, data: form);
+      final data = response.data!;
+      return CheckResult(
+        success: true,
+        code: 'ok',
+        message: data['message'] as String,
+        attendance: Attendance.fromJson(data['attendance'] as Map<String, dynamic>),
+      );
+    } on Exception catch (error) {
+      final apiError = ApiError.from(error);
+      return CheckResult(success: false, code: apiError.code, message: apiError.message);
+    }
+  }
+
+  Future<({int version, String text})> consentText() => _guard(() async {
+        final response = await _dio.get<Map<String, dynamic>>('/consent/');
+        return (version: response.data!['version'] as int, text: response.data!['text'] as String);
+      });
+
+  Future<void> giveConsent(int version) => _guard(() => _dio.post('/me/consent/', data: {'version': version}));
+
+  Future<void> enroll(List<Uint8List> photos, LocationData location) => _guard(() {
+        final form = FormData.fromMap(location.toForm());
+        // Django `request.FILES.getlist("photos")` — bir xil kalit bilan takrorlanadi.
+        for (final (i, photo) in photos.indexed) {
+          form.files.add(MapEntry(
+            'photos',
+            MultipartFile.fromBytes(photo, filename: 'enroll_$i.jpg', contentType: DioMediaType('image', 'jpeg')),
+          ));
+        }
+        return _dio.post('/faces/enroll/', data: form);
+      });
+
+  Future<T> _guard<T>(Future<T> Function() call) async {
+    try {
+      return await call();
+    } on Exception catch (error) {
+      throw ApiError.from(error);
+    }
+  }
+}
