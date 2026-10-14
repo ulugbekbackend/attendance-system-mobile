@@ -85,8 +85,8 @@ class _HistoryTile extends StatelessWidget {
     final notes = <String>[
       if (record.status == 'absent') 'Kelmagan',
       if (record.status == 'missing_check_out') 'Ketish qayd etilmagan',
-      if (record.isLate) '${record.lateMinutes} daq. kechikdi',
-      if (record.leftEarly) '${record.earlyLeaveMinutes} daq. erta ketdi',
+      if (record.isLate) '${formatDuration(record.lateMinutes)} kechikdi',
+      if (record.leftEarly) '${formatDuration(record.earlyLeaveMinutes)} erta ketdi',
     ];
     return ListTile(
       title: Text(formatDate(record.date)),

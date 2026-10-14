@@ -71,11 +71,11 @@ class ResultScreen extends StatelessWidget {
   String _summary(Attendance record) {
     if (record.checkOutAt != null) {
       final note = record.leftEarly
-          ? ', ${record.earlyLeaveMinutes} daqiqa erta'
-          : (record.overtimeMinutes > 0 ? ', ${record.overtimeMinutes} daqiqa ortiq' : '');
+          ? ', ${formatDuration(record.earlyLeaveMinutes)} erta'
+          : (record.overtimeMinutes > 0 ? ', ${formatDuration(record.overtimeMinutes)} ortiq' : '');
       return 'Ketish: ${formatTime(record.checkOutAt)}$note';
     }
-    final note = record.isLate ? ', ${record.lateMinutes} daqiqa kechikish' : ", o'z vaqtida";
+    final note = record.isLate ? ', ${formatDuration(record.lateMinutes)} kechikish' : ", o'z vaqtida";
     return 'Kelish: ${formatTime(record.checkInAt)}$note';
   }
 }

@@ -59,6 +59,14 @@ void main() {
       expect(formatTime(DateTime.parse('2026-10-12T09:25:00+05:00')), '09:25');
       expect(formatTime(null), '—');
     });
+
+    test("davomiylik: 60 daqiqadan oshsa soat ham qo'shiladi", () {
+      expect(formatDuration(0), '0 daqiqa');
+      expect(formatDuration(45), '45 daqiqa');
+      expect(formatDuration(60), '1 soat');
+      expect(formatDuration(70), '1 soat 10 daqiqa');
+      expect(formatDuration(125), '2 soat 5 daqiqa');
+    });
   });
 
   group('CheckResult', () {

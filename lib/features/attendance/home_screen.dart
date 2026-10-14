@@ -133,7 +133,7 @@ class _TodayView extends StatelessWidget {
                 _Row(
                   label: 'Keldi',
                   value: formatTime(record?.checkInAt),
-                  note: record == null ? null : (record.isLate ? '${record.lateMinutes} daq. kechikdi' : "o'z vaqtida"),
+                  note: record == null ? null : (record.isLate ? '${formatDuration(record.lateMinutes)} kechikdi' : "o'z vaqtida"),
                   warn: record?.isLate ?? false,
                 ),
                 const Divider(),
@@ -142,7 +142,7 @@ class _TodayView extends StatelessWidget {
                   value: formatTime(record?.checkOutAt),
                   note: record?.checkOutAt == null
                       ? null
-                      : (record!.leftEarly ? '${record.earlyLeaveMinutes} daq. erta' : null),
+                      : (record!.leftEarly ? '${formatDuration(record.earlyLeaveMinutes)} erta' : null),
                   warn: record?.leftEarly ?? false,
                 ),
               ],
