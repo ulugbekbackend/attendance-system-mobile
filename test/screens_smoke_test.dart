@@ -1,5 +1,5 @@
 // Ekranlar telefon o'lchamida (390x844) xatosiz chiziladi: overflow va layout xatolari testni yiqitadi.
-// Ixtiyoriy: SHOTS_DIR berilsa (--dart-define=SHOTS_DIR=...), haqiqiy shrift bilan PNG rasm saqlanadi.
+// Ixtiyoriy: SHOTS_DIR berilsa (--dart-define=SHOTS_DIR=...), PNG rasm saqlanadi.
 import 'dart:io';
 import 'dart:ui' as ui;
 
@@ -137,7 +137,8 @@ Future<void> pumpScreen(WidgetTester tester, Widget screen, String name) async {
 void main() {
   setUpAll(() async {
     await initializeDateFormatting('uz');
-    if (shotsDir.isNotEmpty) await loadFonts();
+    // Haqiqiy shrift bo'lmasa test Ahem (har harf kvadrat) bilan chizadi — overflow noto'g'ri chiqadi.
+    await loadFonts();
   });
 
   testWidgets('login', (tester) => pumpScreen(tester, const LoginScreen(), '1-login'));
