@@ -1,6 +1,7 @@
 import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:intl/date_symbol_data_local.dart';
 import 'package:attendance/core/api/api_error.dart';
 import 'package:attendance/core/router/router.dart';
 import 'package:attendance/core/time.dart';
@@ -68,17 +69,28 @@ void main() {
       expect(formatDuration(70), '1 soat 10 daqiqa');
       expect(formatDuration(125), '2 soat 5 daqiqa');
     });
+
+    test('qisqa davomiylik, sana va smena soati', () async {
+      await initializeDateFormatting('uz');
+      expect(formatDurationShort(557), '9s 17d');
+      expect(formatDurationShort(45), '45d');
+      expect(formatDayMonth(DateTime(2026, 10, 14)), startsWith('14-'));
+      expect(formatDayMonth(DateTime(2026, 10, 14))[3], isNot(formatDayMonth(DateTime(2026, 10, 14))[3].toLowerCase()));
+      expect(shiftHours(DateTime.parse('2026-10-14T09:00:00+05:00'), DateTime.parse('2026-10-14T18:00:00+05:00')), '9 soat');
+      expect(shiftHours(null, null), '—');
+      expect(formatTimeSeconds(DateTime.parse('2026-10-14T03:53:19Z')), '08:53:19');
+    });
   });
 
   group('CheckResult', () {
     test('qayta urinish faqat tuzatsa bo\'ladigan holatlarda', () {
-      CheckResult result(String code) => CheckResult(success: false, code: code, message: '');
+      CheckResult result(String code) => CheckResult(success: false, code: code, message: '', kind: CheckKind.checkIn);
 
       expect(result('face_mismatch').canRetry, isTrue);
       expect(result('network').canRetry, isTrue);
       expect(result('already_done').canRetry, isFalse);
       expect(result('not_work_day').canRetry, isFalse);
-      expect(CheckResult(success: true, code: 'ok', message: '').canRetry, isFalse);
+      expect(CheckResult(success: true, code: 'ok', message: '', kind: CheckKind.checkIn).canRetry, isFalse);
     });
   });
 
@@ -126,6 +138,7 @@ void main() {
             'attendance': attendance,
           });
       final checkedIn = {
+        'id': 1,
         'date': '2026-10-12',
         'status': 'present',
         'check_in_at': '2026-10-12T09:25:00+05:00',
