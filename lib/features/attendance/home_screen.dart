@@ -21,8 +21,33 @@ class HomeScreen extends ConsumerStatefulWidget {
   ConsumerState<HomeScreen> createState() => _HomeScreenState();
 }
 
-class _HomeScreenState extends ConsumerState<HomeScreen> {
+class _HomeScreenState extends ConsumerState<HomeScreen> with WidgetsBindingObserver {
   bool _busy = false;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  /// Ilova fondan qaytganda: profil (filial, smena) va bugungi holat qayta olinadi.
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed && !_busy) {
+      ref
+        ..invalidate(meProvider)
+        ..invalidate(todayProvider);
+    }
+  }
+
+  /// Pastga tortib yangilash: profil ham (filial nomi, smena admin'da o'zgargan bo'lishi mumkin).
+  Future<void> _refresh() => Future.wait([ref.refresh(meProvider.future), ref.refresh(todayProvider.future)]);
 
   /// Keldim / Ketdim: kamera → (joylashuv + nonce + yuborish) → natija.
   Future<void> _check(CheckKind kind) async {
@@ -65,7 +90,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
       body: Stack(
         children: [
           RefreshIndicator(
-            onRefresh: () => ref.refresh(todayProvider.future),
+            onRefresh: _refresh,
             child: today.when(
               loading: () => const Center(child: CircularProgressIndicator()),
               error: (e, _) => ListView(

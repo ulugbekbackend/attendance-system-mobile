@@ -7,6 +7,7 @@ import 'package:attendance/core/time.dart';
 import 'package:attendance/features/attendance/attendance.dart';
 import 'package:attendance/features/auth/session.dart';
 import 'package:attendance/features/profile/me.dart';
+import 'package:attendance/features/profile/me_provider.dart';
 
 Me makeMe({bool consent = true, bool enrolled = true}) => Me.fromJson({
       'server_time': '2026-10-12T08:30:00+05:00',
@@ -100,6 +101,19 @@ void main() {
       expect(redirect(SessionStatus.loggedIn, AsyncData(makeMe(enrolled: false)), '/consent'), '/enroll');
       expect(redirect(SessionStatus.loggedIn, AsyncData(makeMe()), '/enroll'), '/home');
       expect(redirect(SessionStatus.loggedIn, AsyncData(makeMe()), '/history'), isNull);
+    });
+
+    test("profil yangilanayotganda (oldingi qiymat bor) splash'ga o'tmaydi", () async {
+      final container = ProviderContainer(overrides: [meProvider.overrideWith((ref) async => makeMe())]);
+      addTearDown(container.dispose);
+      await container.read(meProvider.future);
+
+      container.invalidate(meProvider);
+      final refreshing = container.read(meProvider);
+
+      expect(refreshing.isLoading, isTrue);
+      expect(refreshing.value, isNotNull);
+      expect(redirect(SessionStatus.loggedIn, refreshing, '/home'), isNull);
     });
   });
 
