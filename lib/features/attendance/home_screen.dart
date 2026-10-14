@@ -51,7 +51,11 @@ class _HomeScreenState extends ConsumerState<HomeScreen> with WidgetsBindingObse
 
   /// Keldim / Ketdim: kamera → (joylashuv + nonce + yuborish) → natija.
   Future<void> _check(CheckKind kind) async {
-    if (_busy || !await ensureCamera(context) || !mounted) return;
+    if (_busy) return;
+    // Birinchi kelish / oxirgi ketish: ketish qayta bosilsa — oxirgisi yoziladi, lekin avval tasdiqlanadi.
+    final checkedOutAt = ref.read(todayProvider).value?.attendance?.checkOutAt;
+    if (kind == CheckKind.checkOut && checkedOutAt != null && !await _confirmCheckOutUpdate(checkedOutAt)) return;
+    if (!mounted || !await ensureCamera(context) || !mounted) return;
     final photo = await Navigator.of(context).push<Uint8List>(
       MaterialPageRoute(builder: (_) => CameraScreen(title: kind == CheckKind.checkIn ? 'Keldim' : 'Ketdim')),
     );
@@ -69,6 +73,24 @@ class _HomeScreenState extends ConsumerState<HomeScreen> with WidgetsBindingObse
     } finally {
       if (mounted) setState(() => _busy = false);
     }
+  }
+
+  Future<bool> _confirmCheckOutUpdate(DateTime checkedOutAt) async {
+    final answer = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Ketish qayd etilgan'),
+        content: Text(
+          'Siz bugun ${formatTime(checkedOutAt)} da ketish qayd etgansiz. '
+          'Ketish vaqtini hozirgi vaqtga yangilaysizmi?',
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(context, false), child: const Text("Yo'q")),
+          FilledButton(onPressed: () => Navigator.pop(context, true), child: const Text('Ha, yangilash')),
+        ],
+      ),
+    );
+    return answer ?? false;
   }
 
   @override
@@ -182,7 +204,7 @@ class _TodayView extends StatelessWidget {
         ),
         const SizedBox(height: 16),
         _BigButton(
-          label: 'Ketdim',
+          label: record?.checkOutAt == null ? 'Ketdim' : 'Ketdim (yangilash)',
           icon: Icons.logout,
           onPressed: today.canCheckOut && onCheck != null ? () => onCheck!(CheckKind.checkOut) : null,
         ),
