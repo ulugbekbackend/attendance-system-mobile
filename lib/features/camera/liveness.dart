@@ -21,7 +21,7 @@ extension LivenessActionText on LivenessAction {
 enum LivenessStep { waiting, returnToCenter, done }
 
 /// ML Kit `headEulerAngleY` belgisi: musbat qiymat — foydalanuvchi boshini O'Z chap tomoniga burgan.
-/// ⚠️ Old kamerada telefonda tekshiriladi; teskari chiqsa shu konstanta -1 qilinadi.
+/// Old kamerada telefonda tasdiqlangan (2026-10-14). Boshqa qurilmada teskari chiqsa — shu konstanta -1.
 const double leftTurnSign = 1;
 
 const double _eyesClosed = 0.3;
