@@ -10,6 +10,7 @@ import '../../core/time.dart';
 import '../../core/widgets/dialogs.dart';
 import '../auth/session.dart';
 import '../camera/camera_screen.dart';
+import '../camera/liveness.dart';
 import '../profile/me_provider.dart';
 import 'attendance.dart';
 import 'attendance_repository.dart';
@@ -56,16 +57,35 @@ class _HomeScreenState extends ConsumerState<HomeScreen> with WidgetsBindingObse
     final checkedOutAt = ref.read(todayProvider).value?.attendance?.checkOutAt;
     if (kind == CheckKind.checkOut && checkedOutAt != null && !await _confirmCheckOutUpdate(checkedOutAt)) return;
     if (!mounted || !await ensureCamera(context) || !mounted) return;
+    final repository = ref.read(attendanceRepositoryProvider);
+
+    // 1. Server tasodifiy harakat tanlaydi (nonce bilan bog'langan).
+    final ({String nonce, String action}) challenge;
+    try {
+      challenge = await repository.challenge();
+    } on ApiError catch (e) {
+      if (mounted) await showMessage(context, e.message);
+      return;
+    }
+    if (!mounted) return;
+
+    // 2. Kamera: harakat bajariladi, rasm avtomatik olinadi.
     final photo = await Navigator.of(context).push<Uint8List>(
-      MaterialPageRoute(builder: (_) => CameraScreen(title: kind == CheckKind.checkIn ? 'Keldim' : 'Ketdim')),
+      MaterialPageRoute(
+        builder: (_) => CameraScreen(
+          title: kind == CheckKind.checkIn ? 'Keldim' : 'Ketdim',
+          challenge: livenessActionFromApi(challenge.action),
+        ),
+      ),
     );
     if (photo == null || !mounted) return;
 
+    // 3. Joylashuv va yuborish.
     setState(() => _busy = true);
     try {
       final location = await obtainLocation(context);
       if (location == null) return;
-      final result = await ref.read(attendanceRepositoryProvider).check(kind, photo, location);
+      final result = await repository.check(kind, photo, location, nonce: challenge.nonce, action: challenge.action);
       ref.invalidate(todayProvider);
       if (!mounted) return;
       final retry = await context.push<bool>('/result', extra: result);

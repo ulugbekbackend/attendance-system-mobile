@@ -34,14 +34,26 @@ class AttendanceRepository {
         return (items: items, hasMore: data['next'] != null);
       });
 
-  /// Rasm tayyor bo'lgandan keyin chaqiriladi: nonce olinadi va darhol yuboriladi (nonce 60 s yashaydi).
+  /// Kamerani ochishdan oldin: bir martalik nonce va server tanlagan harakat (90 s yashaydi).
+  Future<({String nonce, String action})> challenge() => _guard(() async {
+        final response = await _dio.post<Map<String, dynamic>>('/attendance/challenge/');
+        return (nonce: response.data!['nonce'] as String, action: response.data!['challenge'] as String);
+      });
+
+  /// Harakat bajarilib rasm olingach: nonce + bajarilgan harakat bilan yuboriladi.
   /// Vaqt yuborilmaydi — server o'z vaqtini yozadi.
-  Future<CheckResult> check(CheckKind kind, Uint8List photo, LocationData location) async {
+  Future<CheckResult> check(
+    CheckKind kind,
+    Uint8List photo,
+    LocationData location, {
+    required String nonce,
+    required String action,
+  }) async {
     try {
-      final challenge = await _dio.post<Map<String, dynamic>>('/attendance/challenge/');
       final form = FormData.fromMap({
         ...location.toForm(),
-        'nonce': challenge.data!['nonce'],
+        'nonce': nonce,
+        'challenge': action,
         'photo': MultipartFile.fromBytes(photo, filename: 'selfie.jpg', contentType: DioMediaType('image', 'jpeg')),
       });
       final path = kind == CheckKind.checkIn ? '/attendance/check-in/' : '/attendance/check-out/';
