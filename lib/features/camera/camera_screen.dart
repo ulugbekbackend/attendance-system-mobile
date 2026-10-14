@@ -128,17 +128,29 @@ class _CameraScreenState extends State<CameraScreen> with WidgetsBindingObserver
     // Ilova faqat tik holatda — old kamera uchun burilish = sensor yo'nalishi.
     final rotation = InputImageRotationValue.fromRawValue(controller.description.sensorOrientation);
     if (rotation == null) return null;
-    // CameraX nv21 rejimida ma'lumot NV21 ko'rinishida (bitta yoki bir nechta plane).
-    final bytes = image.planes.length == 1
-        ? image.planes.first.bytes
-        : Uint8List.fromList(image.planes.expand((plane) => plane.bytes).toList());
+    // NV21: Y (w*h) + interleaved VU (w*h/2). CameraX nv21 rejimida to'liq ma'lumot odatda birinchi plane'da;
+    // aks holda plane'lar birlashtiriladi. Hajm mos kelmasa — kadr tashlab yuboriladi.
+    final expected = image.width * image.height * 3 ~/ 2;
+    final first = image.planes.first.bytes;
+    final Uint8List bytes;
+    if (first.length >= expected) {
+      bytes = first.length == expected ? first : Uint8List.sublistView(first, 0, expected);
+    } else {
+      final joined = BytesBuilder(copy: false);
+      for (final plane in image.planes) {
+        joined.add(plane.bytes);
+      }
+      final all = joined.takeBytes();
+      if (all.length < expected) return null;
+      bytes = all.length == expected ? all : Uint8List.sublistView(all, 0, expected);
+    }
     return InputImage.fromBytes(
       bytes: bytes,
       metadata: InputImageMetadata(
         size: Size(image.width.toDouble(), image.height.toDouble()),
         rotation: rotation,
         format: InputImageFormat.nv21,
-        bytesPerRow: image.planes.first.bytesPerRow,
+        bytesPerRow: image.width,
       ),
     );
   }
