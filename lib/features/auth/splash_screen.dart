@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/api/api_error.dart';
+import '../../core/widgets/ui.dart';
 import '../profile/me_provider.dart';
 import 'session.dart';
 
@@ -18,7 +19,16 @@ class SplashScreen extends ConsumerWidget {
         child: Padding(
           padding: const EdgeInsets.all(24),
           child: error == null || error.code == 'not_authenticated'
-              ? const CircularProgressIndicator()
+              ? const Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    AppLogo(size: 72),
+                    SizedBox(height: 16),
+                    Text('Attendance', style: TextStyle(fontSize: 22, fontWeight: FontWeight.w800)),
+                    SizedBox(height: 24),
+                    CircularProgressIndicator(),
+                  ],
+                )
               : Column(
                   mainAxisSize: MainAxisSize.min,
                   children: [

@@ -4,7 +4,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/api/api_error.dart';
+import '../../core/theme.dart';
 import '../../core/widgets/dialogs.dart';
+import '../../core/widgets/ui.dart';
 import '../attendance/attendance_repository.dart';
 import '../auth/session.dart';
 import '../camera/camera_screen.dart';
@@ -67,39 +69,63 @@ class _EnrollScreenState extends ConsumerState<EnrollScreen> {
         ],
       ),
       body: !canEnroll
-          ? const Center(
-              child: Padding(
-                padding: EdgeInsets.all(24),
-                child: Text(
-                  "Yuzingiz hali ro'yxatdan o'tmagan.\nMenejeringizdan ruxsat oching deb so'rang, keyin ilovani qayta oching.",
-                  textAlign: TextAlign.center,
+          ? const Padding(
+              padding: EdgeInsets.all(20),
+              child: Center(
+                child: InfoNote(
+                  icon: Icons.lock_clock_outlined,
+                  title: "Yuzingiz hali ro'yxatdan o'tmagan",
+                  body: "Menejeringizdan yuz ro'yxatini ochishni so'rang, keyin ilovani qayta oching.",
                 ),
               ),
             )
           : ListView(
-              padding: const EdgeInsets.all(16),
+              padding: const EdgeInsets.fromLTRB(20, 8, 20, 24),
               children: [
-                const Text(
-                  "Ofisda turib, yorug' joyda 3 ta rasm oling. Ko'zoynak va niqobsiz, yuz to'liq ko'rinsin.",
+                LinearProgressIndicator(
+                  value: _photos.where((p) => p != null).length / _steps.length,
+                  minHeight: 6,
+                  borderRadius: BorderRadius.circular(6),
+                  backgroundColor: AppColors.infoBg,
                 ),
                 const SizedBox(height: 16),
-                for (final (i, step) in _steps.indexed)
-                  Card(
-                    child: ListTile(
-                      leading: _photos[i] == null
-                          ? CircleAvatar(child: Text('${i + 1}'))
-                          : CircleAvatar(backgroundImage: MemoryImage(_photos[i]!)),
-                      title: Text(step),
-                      trailing: Icon(_photos[i] == null ? Icons.camera_alt : Icons.check_circle,
-                          color: _photos[i] == null ? null : Colors.green),
-                      onTap: _busy ? null : () => _take(i),
+                const InfoNote(
+                  icon: Icons.lightbulb_outline,
+                  title: 'Ofisda, yorug\' joyda turing',
+                  body: "3 ta rasm oling. Ko'zoynak va niqobsiz, yuz to'liq ko'rinsin. Ro'yxatdan o'tish faqat ofis hududida.",
+                ),
+                const SizedBox(height: 16),
+                for (final (i, step) in _steps.indexed) ...[
+                  InkWell(
+                    onTap: _busy ? null : () => _take(i),
+                    borderRadius: BorderRadius.circular(16),
+                    child: AppCard(
+                      child: Row(
+                        children: [
+                          _photos[i] == null
+                              ? CircleAvatar(
+                                  backgroundColor: AppColors.infoBg,
+                                  child: Text('${i + 1}', style: const TextStyle(color: AppColors.primary)),
+                                )
+                              : CircleAvatar(backgroundImage: MemoryImage(_photos[i]!)),
+                          const SizedBox(width: 14),
+                          Expanded(child: Text(step, style: const TextStyle(fontWeight: FontWeight.w600))),
+                          _photos[i] == null
+                              ? const Icon(Icons.photo_camera_outlined, color: AppColors.primary)
+                              : const StatusBadge('Tayyor'),
+                        ],
+                      ),
                     ),
                   ),
-                const SizedBox(height: 24),
+                  const SizedBox(height: 10),
+                ],
+                const SizedBox(height: 14),
                 FilledButton(
                   onPressed: ready && !_busy ? _submit : null,
-                  style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(52)),
-                  child: _busy ? const CircularProgressIndicator() : const Text('Yuborish'),
+                  child: _busy
+                      ? const SizedBox(
+                          width: 22, height: 22, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
+                      : const Text('Yuborish'),
                 ),
               ],
             ),

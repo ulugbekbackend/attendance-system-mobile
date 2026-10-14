@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 import 'dart:typed_data';
 
@@ -6,6 +7,7 @@ import 'package:flutter/material.dart';
 import 'package:google_mlkit_face_detection/google_mlkit_face_detection.dart';
 
 import '../../core/device/photo.dart';
+import '../../core/theme.dart';
 import 'face_guide.dart';
 import 'liveness.dart';
 
@@ -41,6 +43,8 @@ class _CameraScreenState extends State<CameraScreen> with WidgetsBindingObserver
   final _challengeClock = Stopwatch(); // monoton — telefon soatiga bog'liq emas
   bool _timedOut = false;
   static const _challengeTimeout = Duration(seconds: 20);
+  Timer? _countdown; // teskari sanoq ekranini yangilab turish uchun
+  double? _yaw; // bosh burilish burchagi (burish harakatida ko'rsatiladi)
   FaceGuide _guide = FaceGuide.searching;
   bool _detecting = false;
   bool _streaming = false;
@@ -60,6 +64,16 @@ class _CameraScreenState extends State<CameraScreen> with WidgetsBindingObserver
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     _initCamera();
+    if (widget.challenge != null) {
+      _countdown = Timer.periodic(const Duration(seconds: 1), (_) {
+        if (mounted && _challengeClock.isRunning && !_timedOut) {
+          setState(() {});
+          if (_challengeClock.elapsed > _challengeTimeout && _tracker!.step != LivenessStep.done) {
+            setState(() => _timedOut = true);
+          }
+        }
+      });
+    }
   }
 
   Future<void> _initCamera() async {
@@ -148,6 +162,8 @@ class _CameraScreenState extends State<CameraScreen> with WidgetsBindingObserver
     if (!_challengeClock.isRunning && guide == FaceGuide.ready) _challengeClock.start();
     if (!_challengeClock.isRunning) return;
 
+    final yaw = face.headEulerAngleY;
+    if (yaw != null && (_yaw == null || (yaw - _yaw!).abs() >= 1)) setState(() => _yaw = yaw);
     final before = tracker.step;
     final step = tracker.update(
       leftEyeOpen: face.leftEyeOpenProbability,
@@ -265,31 +281,68 @@ class _CameraScreenState extends State<CameraScreen> with WidgetsBindingObserver
     WidgetsBinding.instance.removeObserver(this);
     _controller?.dispose();
     _detector.close();
+    _countdown?.cancel();
     super.dispose();
   }
+
+  int get _secondsLeft {
+    final left = _challengeTimeout - _challengeClock.elapsed;
+    return left.isNegative ? 0 : (left.inMilliseconds / 1000).ceil();
+  }
+
+  /// Burish harakatida: "Burchak: +24° / Kerak: +20°" (foydalanuvchi o'z tomoni bo'yicha).
+  String? get _angleText {
+    final action = widget.challenge;
+    final yaw = _yaw;
+    if (yaw == null || action == null || action == LivenessAction.blink) return null;
+    final toward = action == LivenessAction.turnLeft ? yaw * leftTurnSign : -yaw * leftTurnSign;
+    return 'Burchak: ${toward >= 0 ? '+' : ''}${toward.round()}° / Kerak: +20°';
+  }
+
+  IconData? get _actionIcon => switch (widget.challenge) {
+    LivenessAction.turnLeft => Icons.arrow_back,
+    LivenessAction.turnRight => Icons.arrow_forward,
+    LivenessAction.blink => Icons.visibility_outlined,
+    null => null,
+  };
 
   @override
   Widget build(BuildContext context) {
     final controller = _controller;
     final ready = _guide == FaceGuide.ready;
-    final frameColor = ready ? Colors.greenAccent.shade400 : Colors.white.withValues(alpha: 0.8);
+    final frameColor = ready ? AppColors.cameraAccent : Colors.white.withValues(alpha: 0.7);
     final hint = _detectorBroken
         ? (widget.hint ?? 'Yuzingizni ramka ichiga joylab, rasmga oling')
         : _tracker != null
         ? _challengeHint()
         : (ready || widget.hint == null ? _guide.message : '${widget.hint}\n${_guide.message}');
+    final challengeActive = _tracker != null && !_detectorBroken && _challengeClock.isRunning;
+    final waitingAction = challengeActive && _tracker.step == LivenessStep.waiting && !_timedOut;
     return Scaffold(
-      backgroundColor: Colors.black,
-      appBar: AppBar(title: Text(widget.title), backgroundColor: Colors.black, foregroundColor: Colors.white),
+      backgroundColor: AppColors.cameraBg,
+      appBar: AppBar(
+        title: Text(widget.title),
+        backgroundColor: AppColors.cameraBg,
+        foregroundColor: Colors.white,
+        actions: [
+          if (challengeActive && !_timedOut)
+            Padding(
+              padding: const EdgeInsets.only(right: 12),
+              child: Chip(
+                avatar: const Icon(Icons.timer_outlined, size: 18, color: Colors.white),
+                label: Text('${_secondsLeft}s'),
+                labelStyle: const TextStyle(color: Colors.white, fontWeight: FontWeight.w700),
+                backgroundColor: Colors.white12,
+                side: BorderSide.none,
+              ),
+            ),
+        ],
+      ),
       body: _fatal != null
           ? Center(
               child: Padding(
                 padding: const EdgeInsets.all(24),
-                child: Text(
-                  _fatal!,
-                  style: const TextStyle(color: Colors.white),
-                  textAlign: TextAlign.center,
-                ),
+                child: Text(_fatal!, style: const TextStyle(color: Colors.white), textAlign: TextAlign.center),
               ),
             )
           : controller == null || !controller.value.isInitialized
@@ -298,22 +351,46 @@ class _CameraScreenState extends State<CameraScreen> with WidgetsBindingObserver
               fit: StackFit.expand,
               children: [
                 Center(child: CameraPreview(controller)),
+                // Ramka atrofi xiralashtirilgan (dizayndagi to'q ko'k qatlam).
+                const IgnorePointer(child: ColoredBox(color: Color(0x660B1A2A))),
                 _FaceFrame(color: frameColor, thick: ready),
                 Positioned(
                   left: 16,
                   right: 16,
                   top: 16,
-                  child: _Banner(
-                    text: hint,
-                    color: _timedOut ? Colors.orange.shade800 : (ready ? Colors.green.shade700 : Colors.black),
+                  child: Column(
+                    children: [
+                      _InstructionPill(
+                        text: hint,
+                        icon: waitingAction ? _actionIcon : null,
+                        color: _timedOut
+                            ? Colors.orange.shade800
+                            : (waitingAction || ready ? const Color(0xFF1E9E5A) : const Color(0xCC0B1A2A)),
+                      ),
+                    ],
+                  ),
+                ),
+                Positioned(
+                  left: 16,
+                  right: 16,
+                  bottom: _tracker != null ? 110 : 140,
+                  child: Column(
+                    children: [
+                      if (ready && !_timedOut)
+                        const _SmallPill(icon: Icons.check_circle_outline, text: "Holat to'g'ri", color: Color(0xFF1E9E5A)),
+                      if (waitingAction && _angleText != null) ...[
+                        const SizedBox(height: 8),
+                        _SmallPill(icon: Icons.circle, text: _angleText!, color: Colors.white12, iconSize: 10),
+                      ],
+                    ],
                   ),
                 ),
                 if (_error != null)
                   Positioned(
                     left: 16,
                     right: 16,
-                    bottom: 128,
-                    child: _Banner(text: _error!, color: Colors.red.shade800),
+                    bottom: 180,
+                    child: _InstructionPill(text: _error!, color: Colors.red.shade800),
                   ),
                 if (_tracker != null && !_detectorBroken)
                   // Harakatli rejim: rasm avtomatik olinadi; vaqt tugasa — qayta urinish.
@@ -329,6 +406,7 @@ class _CameraScreenState extends State<CameraScreen> with WidgetsBindingObserver
                               onPressed: _restartChallenge,
                               icon: const Icon(Icons.refresh),
                               label: const Text('Qayta urinish'),
+                              style: FilledButton.styleFrom(minimumSize: const Size(200, 52)),
                             )
                           : const SizedBox.shrink(),
                     ),
@@ -347,7 +425,8 @@ class _CameraScreenState extends State<CameraScreen> with WidgetsBindingObserver
                           style: FilledButton.styleFrom(
                             shape: const CircleBorder(),
                             padding: EdgeInsets.zero,
-                            backgroundColor: Colors.green.shade600,
+                            minimumSize: const Size(80, 80),
+                            backgroundColor: const Color(0xFF1E9E5A),
                             disabledBackgroundColor: Colors.grey.shade700,
                           ),
                           child: _busy
@@ -392,22 +471,58 @@ class _FaceFrame extends StatelessWidget {
   }
 }
 
-class _Banner extends StatelessWidget {
-  const _Banner({required this.text, required this.color});
+class _InstructionPill extends StatelessWidget {
+  const _InstructionPill({required this.text, required this.color, this.icon});
 
   final String text;
   final Color color;
+  final IconData? icon;
 
   @override
   Widget build(BuildContext context) {
     return DecoratedBox(
-      decoration: BoxDecoration(color: color.withValues(alpha: 0.75), borderRadius: BorderRadius.circular(12)),
+      decoration: BoxDecoration(color: color, borderRadius: BorderRadius.circular(28)),
       child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-        child: Text(
-          text,
-          style: const TextStyle(color: Colors.white, fontSize: 16),
-          textAlign: TextAlign.center,
+        padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            if (icon != null) ...[Icon(icon, color: Colors.white), const SizedBox(width: 8)],
+            Flexible(
+              child: Text(
+                text,
+                style: const TextStyle(color: Colors.white, fontSize: 17, fontWeight: FontWeight.w700),
+                textAlign: TextAlign.center,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _SmallPill extends StatelessWidget {
+  const _SmallPill({required this.icon, required this.text, required this.color, this.iconSize = 16});
+
+  final IconData icon;
+  final String text;
+  final Color color;
+  final double iconSize;
+
+  @override
+  Widget build(BuildContext context) {
+    return DecoratedBox(
+      decoration: BoxDecoration(color: color, borderRadius: BorderRadius.circular(20)),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(icon, size: iconSize, color: Colors.white),
+            const SizedBox(width: 6),
+            Text(text, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w600)),
+          ],
         ),
       ),
     );
