@@ -1,19 +1,83 @@
 # attendance-system-mobile
 
-Attendance — xodimlar uchun mobil ilova (Flutter, avval Android).
+Attendance — xodimlar uchun mobil ilova (Flutter, hozircha Android).
 Xodim selfi va GPS orqali "Keldim" / "Ketdim" qiladi, o'z davomat tarixini ko'radi.
 
-## Holat
+## Imkoniyatlar
 
-Kod hali yo'q — ilova keyin quriladi.
+- Telefon raqami + parol bilan kirish (login/parolni menejer beradi).
+- Biometrik ma'lumotga rozilik (matn serverdan keladi).
+- Yuzni ro'yxatdan o'tkazish: 3 ta rasm, faqat ofis hududida.
+- "Keldim" / "Ketdim": faqat old kamera (galereyadan tanlash yo'q), kadrda bitta yuz tekshiriladi,
+  rasm siqiladi va EXIF ma'lumoti olib tashlanadi; joylashuv va bir martalik kod bilan yuboriladi.
+- Vaqt va sana faqat serverdan — telefon soatini o'zgartirish natijaga ta'sir qilmaydi.
+- Natija va xato sabablari o'zbekcha; davomat tarixi.
 
-## Rejalashtirilgan stek
+## Stek
 
-Flutter, `camera`, `google_mlkit_face_detection`, `geolocator`, `dio`, `flutter_riverpod`, `go_router`, `flutter_secure_storage`.
+Flutter, `flutter_riverpod`, `go_router`, `dio`, `flutter_secure_storage`, `camera`, `google_mlkit_face_detection`,
+`geolocator`, `permission_handler`, `flutter_image_compress`, `intl`.
 
-## Tarqatish
+## Ishga tushirish (ishlab chiqish)
 
-Pilot davrida ilova APK fayl orqali tarqatiladi; keyin Play Market (va iOS uchun App Store).
+Backend lokal ishlab turishi kerak (`attendance-system-backend`, `docker compose up`).
+
+```bash
+flutter pub get
+
+# Android emulyator (kompyuterdagi backend = 10.0.2.2):
+flutter run --dart-define=BASE_URL=http://10.0.2.2:8000
+
+# Haqiqiy telefon (telefon va kompyuter bitta Wi-Fi'da; IP — kompyuterning lokal manzili):
+flutter run --dart-define=BASE_URL=http://192.168.1.10:8000
+```
+
+- Backend `.env` da `DJANGO_ALLOWED_HOSTS` ga kompyuter IP'si qo'shilishi kerak.
+- Windows Firewall'da 8000-port lokal tarmoq uchun ochiq bo'lishi kerak.
+- `http://` faqat debug build'da ruxsat etilgan; release faqat HTTPS bilan ishlaydi.
+- Sinov uchun Django admin'da o'z joylashuvingiz bilan filial oching — shunda "ofisda" bo'lasiz.
+
+## Tekshiruvlar
+
+```bash
+flutter analyze
+flutter test
+```
+
+## Release APK (pilot uchun tarqatish)
+
+1. Imzolash kalitini **bir marta** yarating (parollarni xavfsiz saqlang):
+   ```bash
+   keytool -genkey -v -keystore upload-keystore.jks -keyalg RSA -keysize 2048 -validity 10000 -alias upload
+   ```
+2. `android/key.properties` yarating (git'ga tushmaydi):
+   ```properties
+   storePassword=...
+   keyPassword=...
+   keyAlias=upload
+   storeFile=C:/yo'l/upload-keystore.jks
+   ```
+3. Har yangi versiyada `pubspec.yaml` dagi `version: 1.0.0+N` — `+N` ni oshiring
+   (aks holda yangi APK eski ilova ustidan o'rnatilmaydi).
+4. Build:
+   ```bash
+   flutter build apk --release --dart-define=BASE_URL=https://api.misol.uz
+   ```
+   Natija: `build/app/outputs/flutter-apk/app-release.apk`.
+
+> ⚠️ **Kalitni yo'qotmang.** `upload-keystore.jks` va parollarni kamida 2 joyda (kompyuterdan tashqarida) saqlang.
+> Kalit yo'qolsa ilovaga yangilanish chiqarib bo'lmaydi — hamma xodim ilovani o'chirib qayta o'rnatishi kerak bo'ladi.
+> Keyin Play Market'ga ham aynan shu kalit bilan chiqiladi.
+
+## Xodim uchun o'rnatish yo'riqnomasi
+
+1. Menejer yuborgan `app-release.apk` faylni telefonga yuklab oling.
+2. Faylni oching. "Noma'lum manbalardan o'rnatish" so'ralsa — shu ilova (brauzer yoki Telegram) uchun ruxsat bering.
+3. "O'rnatish" ni bosing.
+4. Ilovani oching, menejer bergan telefon raqami va parol bilan kiring.
+5. Kamera va joylashuvga ruxsat bering.
+6. Rozilik matnini o'qib, "Roziman" ni bosing.
+7. Ofisda turib yuzingizni ro'yxatdan o'tkazing (3 ta rasm).
 
 ## Bog'liq repolar
 
@@ -25,7 +89,7 @@ Pilot davrida ilova APK fayl orqali tarqatiladi; keyin Play Market (va iOS uchun
 Butun tizim bo'yicha (backend, web panel, mobil ilova):
 
 - ✅ **Poydevor** — Django API skeleti, yuz servisi, Docker, CI
-- 🟡 **MVP** — ✅ ma'lumotlar modeli va admin · ⬜ yuzni tanish servisi · ⬜ check-in / check-out API · ⬜ mobil ilova · ⬜ bitta filialda pilot
+- 🟡 **MVP** — ✅ ma'lumotlar modeli va admin · ✅ yuzni tanish servisi · ✅ check-in / check-out API · ✅ mobil ilova · ⬜ bitta filialda pilot
 - ⬜ **Ishonchlilik** — rasm bilan aldashdan himoya (liveness), yuk testi, xatolarni kuzatish
 - ⬜ **Boshqaruv paneli** — HR va rahbarlar uchun web panel
 - ⬜ **Avtomatlashtirish** — kelmaganlarni avtomatik belgilash, oylik Excel tabel, Telegram xabarlari
