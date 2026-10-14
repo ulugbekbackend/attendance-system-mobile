@@ -14,6 +14,7 @@ import '../camera/liveness.dart';
 import '../profile/me_provider.dart';
 import 'attendance.dart';
 import 'attendance_repository.dart';
+import 'server_clock.dart';
 
 class HomeScreen extends ConsumerStatefulWidget {
   const HomeScreen({super.key});
@@ -181,7 +182,7 @@ class _TodayView extends StatelessWidget {
     return ListView(
       padding: const EdgeInsets.all(16),
       children: [
-        _ServerClock(serverTime: today.serverTime),
+        ServerClock(serverTime: today.serverTime),
         if (branch != null) Text(branch!, textAlign: TextAlign.center, style: theme.textTheme.bodyMedium),
         const SizedBox(height: 8),
         Text(
@@ -228,45 +229,6 @@ class _TodayView extends StatelessWidget {
           icon: Icons.logout,
           onPressed: today.canCheckOut && onCheck != null ? () => onCheck!(CheckKind.checkOut) : null,
         ),
-      ],
-    );
-  }
-}
-
-/// Server vaqti + qurilmaning monoton taymeri (telefon soati o'zgartirilsa ham ta'sir qilmaydi).
-class _ServerClock extends StatefulWidget {
-  const _ServerClock({required this.serverTime});
-
-  final DateTime serverTime;
-
-  @override
-  State<_ServerClock> createState() => _ServerClockState();
-}
-
-class _ServerClockState extends State<_ServerClock> {
-  final _elapsed = Stopwatch()..start();
-  late final Timer _timer;
-
-  @override
-  void initState() {
-    super.initState();
-    _timer = Timer.periodic(const Duration(seconds: 1), (_) => setState(() {}));
-  }
-
-  @override
-  void dispose() {
-    _timer.cancel();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final now = widget.serverTime.add(_elapsed.elapsed);
-    final local = toTashkent(now);
-    return Column(
-      children: [
-        Text(formatTime(now), style: Theme.of(context).textTheme.displayMedium),
-        Text(formatDate(DateTime(local.year, local.month, local.day)), style: Theme.of(context).textTheme.titleSmall),
       ],
     );
   }
