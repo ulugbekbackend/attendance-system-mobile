@@ -1,3 +1,4 @@
+import java.util.Base64
 import java.util.Properties
 
 plugins {
@@ -11,6 +12,17 @@ val keystoreProperties = Properties().apply {
     val file = rootProject.file("key.properties")
     if (file.exists()) file.inputStream().use { load(it) }
 }
+
+// --dart-define(-from-file) qiymatlari: Flutter ularni base64 holida "dart-defines" ga beradi.
+val dartDefines: Map<String, String> = (project.findProperty("dart-defines") as String? ?: "")
+    .split(",")
+    .filter { it.isNotBlank() }
+    .map { String(Base64.getDecoder().decode(it)).split("=", limit = 2) }
+    .filter { it.size == 2 }
+    .associate { it[0] to it[1] }
+
+// APP_ENV=local — alohida ilova (paket .local, nomi "(local)"): bitta telefonda prod bilan yonma-yon turadi.
+val isLocalBuild = dartDefines["APP_ENV"] == "local"
 
 android {
     namespace = "uz.ulugbekdev.attendance"
@@ -33,6 +45,8 @@ android {
         // flag during build.
         versionCode = flutter.versionCode
         versionName = flutter.versionName
+        if (isLocalBuild) applicationIdSuffix = ".local"
+        manifestPlaceholders["appName"] = if (isLocalBuild) "Attendance (local)" else "Attendance"
     }
 
     signingConfigs {

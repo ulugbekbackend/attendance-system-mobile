@@ -59,11 +59,19 @@ flutter test
    ```
 3. Har yangi versiyada `pubspec.yaml` dagi `version: 1.0.0+N` — `+N` ni oshiring
    (aks holda yangi APK eski ilova ustidan o'rnatilmaydi).
-4. Build:
+4. Build — server manzili `.env.*` dan olinadi. Bu fayllar git'da yo'q — namunadan nusxa oling
+   (`APP_ENV`: `prod` yoki `local`):
    ```bash
-   flutter build apk --release --dart-define=BASE_URL=https://api.misol.uz
+   cp .env.example .env.prod     # BASE_URL — prod server
+   cp .env.example .env.local    # BASE_URL — lokal backend, APP_ENV=local
    ```
-   Natija: `build/app/outputs/flutter-apk/app-release.apk`.
+   ```bash
+   flutter build apk --release --dart-define-from-file=.env.prod    # Attendance
+   flutter build apk --release --dart-define-from-file=.env.local   # Attendance (local)
+   ```
+   Natija: `build/app/outputs/flutter-apk/app-release.apk` (har build ustidan yozadi — keyingisidan oldin ko'chirib oling).
+   `APP_ENV=local` bo'lsa paket nomiga `.local` qo'shiladi — ikkala ilova bitta telefonda yonma-yon turadi.
+   `.env.*` qiymatlari APK ichiga tushadi — u yerga faqat ochiq qiymatlar (URL) yoziladi, kalit/token emas.
 
 > ⚠️ **Kalitni yo'qotmang.** `upload-keystore.jks` va parollarni kamida 2 joyda (kompyuterdan tashqarida) saqlang.
 > Kalit yo'qolsa ilovaga yangilanish chiqarib bo'lmaydi — hamma xodim ilovani o'chirib qayta o'rnatishi kerak bo'ladi.
