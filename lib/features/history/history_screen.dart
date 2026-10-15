@@ -283,6 +283,8 @@ class _DayCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final badge = switch (record) {
       Attendance(status: 'absent') => const StatusBadge('Kelmagan', tone: BadgeTone.danger),
+      Attendance(checkInReview: 'rejected') => const StatusBadge('Rad etildi', tone: BadgeTone.danger),
+      Attendance(checkInReview: 'pending') => const StatusBadge('Tasdiq kutilmoqda', tone: BadgeTone.warning),
       Attendance(status: 'missing_check_out') => const StatusBadge('Ketish qayd etilmagan', tone: BadgeTone.warning),
       Attendance(isLate: true) => StatusBadge('Kechikish +${_short(record.lateMinutes)}', tone: BadgeTone.danger),
       _ => const StatusBadge("O'z vaqtida"),

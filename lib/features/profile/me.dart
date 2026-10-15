@@ -22,6 +22,7 @@ class Me {
     required this.firstName,
     required this.lastName,
     required this.position,
+    required this.employeeType,
     required this.branch,
     required this.shiftName,
     required this.todayStart,
@@ -38,6 +39,7 @@ class Me {
       firstName: json['first_name'] as String,
       lastName: json['last_name'] as String,
       position: json['position'] as String,
+      employeeType: json['employee_type'] as String? ?? 'office',
       branch: Branch.fromJson(json['branch'] as Map<String, dynamic>),
       shiftName: (json['shift'] as Map<String, dynamic>)['name'] as String,
       todayStart: parseDateTime(today?['start']),
@@ -52,6 +54,7 @@ class Me {
   final String firstName;
   final String lastName;
   final String position;
+  final String employeeType; // office | collector
   final Branch branch;
   final String shiftName;
   final DateTime? todayStart;
@@ -61,4 +64,7 @@ class Me {
   final bool hasConsent;
 
   String get fullName => '$firstName $lastName'.trim();
+
+  /// Undiruvchi ofisdan tashqarida ham qayd eta oladi (shartnoma raqami bilan, tekshiruvchi tasdiqlaydi).
+  bool get isCollector => employeeType == 'collector';
 }

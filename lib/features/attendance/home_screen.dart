@@ -3,9 +3,11 @@ import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:geolocator/geolocator.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../core/api/api_error.dart';
+import '../../core/device/location.dart';
 import '../../core/theme.dart';
 import '../../core/time.dart';
 import '../../core/widgets/dialogs.dart';
@@ -63,6 +65,27 @@ class _HomeScreenState extends ConsumerState<HomeScreen> with WidgetsBindingObse
     if (!mounted || !await ensureCamera(context) || !mounted) return;
     final repository = ref.read(attendanceRepositoryProvider);
 
+    // 0. Undiruvchi: joylashuv kameradan oldin — ofisdan tashqarida bo'lsa shartnoma raqami so'raladi
+    //    (nonce 60 s yashaydi, shuning uchun bu bosqich undan oldin).
+    LocationData? location;
+    var contractNumber = '';
+    final me = ref.read(meProvider).value;
+    if (me != null && me.isCollector) {
+      setState(() => _busy = true);
+      try {
+        location = await obtainLocation(context);
+      } finally {
+        if (mounted) setState(() => _busy = false);
+      }
+      if (location == null || !mounted) return;
+      final distance = Geolocator.distanceBetween(location.lat, location.lng, me.branch.lat, me.branch.lng);
+      if (distance > me.branch.radiusM) {
+        final value = await askContractNumber(context, distance.round());
+        if (value == null || !mounted) return;
+        contractNumber = value;
+      }
+    }
+
     // 1. Server tasodifiy harakat tanlaydi (nonce bilan bog'langan).
     final ({String nonce, String action}) challenge;
     try {
@@ -87,9 +110,16 @@ class _HomeScreenState extends ConsumerState<HomeScreen> with WidgetsBindingObse
     // 3. Joylashuv va yuborish.
     setState(() => _busy = true);
     try {
-      final location = await obtainLocation(context);
+      location ??= await obtainLocation(context);
       if (location == null) return;
-      final result = await repository.check(kind, photo, location, nonce: challenge.nonce, action: challenge.action);
+      final result = await repository.check(
+        kind,
+        photo,
+        location,
+        nonce: challenge.nonce,
+        action: challenge.action,
+        contractNumber: contractNumber,
+      );
       ref
         ..invalidate(todayProvider)
         ..invalidate(statsProvider);
@@ -199,9 +229,10 @@ class _HomeContent extends StatelessWidget {
                 planned: today.shiftStart,
                 badge: record?.checkInAt == null
                     ? null
-                    : record!.isLate
-                        ? StatusBadge('${formatDuration(record.lateMinutes)} kech', tone: BadgeTone.danger)
-                        : const StatusBadge("O'z vaqtida"),
+                    : reviewBadge(record!.checkInReview) ??
+                        (record.isLate
+                            ? StatusBadge('${formatDuration(record.lateMinutes)} kech', tone: BadgeTone.danger)
+                            : const StatusBadge("O'z vaqtida")),
               ),
             ),
             const SizedBox(width: 12),
@@ -213,9 +244,10 @@ class _HomeContent extends StatelessWidget {
                 planned: today.shiftEnd,
                 badge: record?.checkOutAt == null
                     ? (record?.checkInAt != null ? const StatusBadge('Kutilmoqda', tone: BadgeTone.neutral) : null)
-                    : record!.leftEarly
-                        ? StatusBadge('${formatDuration(record.earlyLeaveMinutes)} erta', tone: BadgeTone.warning)
-                        : const StatusBadge('Normal'),
+                    : reviewBadge(record!.checkOutReview) ??
+                        (record.leftEarly
+                            ? StatusBadge('${formatDuration(record.earlyLeaveMinutes)} erta', tone: BadgeTone.warning)
+                            : const StatusBadge('Normal')),
               ),
             ),
           ],
@@ -396,3 +428,55 @@ class _TimeCard extends StatelessWidget {
     );
   }
 }
+
+/// Ofisdan tashqari qayd holati (undiruvchi); ofisda qayd etilgan bo'lsa — null.
+StatusBadge? reviewBadge(String review) => switch (review) {
+      'pending' => const StatusBadge('Tasdiq kutilmoqda', tone: BadgeTone.warning),
+      'approved' => const StatusBadge('Tasdiqlandi'),
+      'rejected' => const StatusBadge('Rad etildi', tone: BadgeTone.danger),
+      _ => null,
+    };
+
+/// Undiruvchi ofisdan tashqarida: shartnoma raqami (to'liq, harflari bilan). Bekor qilinsa — null.
+Future<String?> askContractNumber(BuildContext context, int distanceM) {
+  final controller = TextEditingController();
+  return showDialog<String>(
+    context: context,
+    builder: (context) => StatefulBuilder(
+      builder: (context, setState) {
+        final value = controller.text.trim();
+        return AlertDialog(
+          title: const Text('Ofisdan tashqaridasiz'),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                'Siz ofisdan ${formatDistance(distanceM)} uzoqdasiz. Undiruv joyida bo\'lsangiz, shartnoma raqamini '
+                'kiriting — qayd tekshiruvchiga tasdiqlash uchun yuboriladi.',
+              ),
+              const SizedBox(height: 14),
+              TextField(
+                controller: controller,
+                autofocus: true,
+                maxLength: 50,
+                textCapitalization: TextCapitalization.characters,
+                decoration: const InputDecoration(labelText: 'Shartnoma raqami', hintText: 'Masalan: HN12345'),
+                onChanged: (_) => setState(() {}),
+              ),
+            ],
+          ),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(context), child: const Text('Bekor qilish')),
+            FilledButton(
+              onPressed: value.isEmpty ? null : () => Navigator.pop(context, value),
+              child: const Text('Davom etish'),
+            ),
+          ],
+        );
+      },
+    ),
+  ).whenComplete(controller.dispose);
+}
+
+String formatDistance(int meters) => meters >= 1000 ? '${(meters / 1000).toStringAsFixed(1)} km' : '$meters m';

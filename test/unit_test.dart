@@ -6,6 +6,7 @@ import 'package:attendance/core/api/api_error.dart';
 import 'package:attendance/core/router/router.dart';
 import 'package:attendance/core/time.dart';
 import 'package:attendance/features/attendance/attendance.dart';
+import 'package:attendance/features/attendance/home_screen.dart' show formatDistance, reviewBadge;
 import 'package:attendance/features/auth/session.dart';
 import 'package:attendance/features/profile/me.dart';
 import 'package:attendance/features/profile/me_provider.dart';
@@ -154,6 +155,51 @@ void main() {
       expect((today(checkedIn).canCheckIn, today(checkedIn).canCheckOut), (false, true));
       expect(today(null, workDay: false).canCheckIn, isFalse);
       expect(today(checkedIn).attendance!.isLate, isTrue);
+    });
+  });
+
+  group('Undiruvchi', () {
+    test('xodim turi va ofisdan tashqari qayd holati', () {
+      final json = {
+        'server_time': '2026-10-12T08:30:00+05:00',
+        'first_name': 'Ali',
+        'last_name': 'Valiyev',
+        'position': '',
+        'branch': {'name': 'Bosh ofis', 'lat': 41.3, 'lng': 69.2, 'radius_m': 100},
+        'shift': {'name': '9:00-18:00'},
+        'today_shift': null,
+        'is_enrolled': true,
+        'can_enroll': false,
+        'has_consent': true,
+      };
+      expect(Me.fromJson(json).isCollector, isFalse); // eski server: maydon yo'q
+      expect(Me.fromJson({...json, 'employee_type': 'collector'}).isCollector, isTrue);
+
+      final record = Attendance.fromJson({
+        'id': 1,
+        'date': '2026-10-12',
+        'status': 'present',
+        'check_in_at': '2026-10-12T09:00:00+05:00',
+        'check_in_status': 'on_time',
+        'late_minutes': 0,
+        'check_out_at': null,
+        'check_out_status': '',
+        'early_leave_minutes': 0,
+        'overtime_minutes': 0,
+        'check_in_review': 'pending',
+        'check_out_review': '',
+      });
+      expect((record.checkInReview, record.checkOutReview), ('pending', ''));
+      expect(reviewBadge(record.checkInReview)?.text, 'Tasdiq kutilmoqda');
+      expect(reviewBadge(record.checkOutReview), isNull);
+
+      final result = CheckResult(success: true, code: 'pending_review', message: '', kind: CheckKind.checkIn);
+      expect(result.pendingReview, isTrue);
+      expect(
+        CheckResult(success: false, code: 'contract_number_required', message: '', kind: CheckKind.checkIn).canRetry,
+        isTrue,
+      );
+      expect((formatDistance(850), formatDistance(2040)), ('850 m', '2.0 km'));
     });
   });
 }

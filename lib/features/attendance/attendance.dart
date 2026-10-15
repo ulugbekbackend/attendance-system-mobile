@@ -17,6 +17,8 @@ class Attendance {
     this.checkInDistanceM,
     this.checkOutDistanceM,
     this.workedMinutes,
+    this.checkInReview = '',
+    this.checkOutReview = '',
   });
 
   factory Attendance.fromJson(Map<String, dynamic> json) => Attendance(
@@ -33,6 +35,8 @@ class Attendance {
         checkInDistanceM: json['check_in_distance_m'] as int?,
         checkOutDistanceM: json['check_out_distance_m'] as int?,
         workedMinutes: json['worked_minutes'] as int?,
+        checkInReview: json['check_in_review'] as String? ?? '',
+        checkOutReview: json['check_out_review'] as String? ?? '',
       );
 
   final int id;
@@ -48,6 +52,9 @@ class Attendance {
   final int? checkInDistanceM;
   final int? checkOutDistanceM;
   final int? workedMinutes;
+  // Ofisdan tashqari qayd (undiruvchi): '' — ofisda, pending | approved | rejected — tekshiruvchi qarori.
+  final String checkInReview;
+  final String checkOutReview;
 
   bool get isLate => checkInStatus == 'late';
   bool get leftEarly => checkOutStatus == 'early_leave';
@@ -97,6 +104,9 @@ class CheckResult {
 
   bool get isCheckIn => kind == CheckKind.checkIn;
 
+  /// Undiruvchi ofisdan tashqarida qayd etdi — tekshiruvchi tasdiqlashi kutilmoqda.
+  bool get pendingReview => code == 'pending_review';
+
   /// Xodim darhol qayta urinib ko'rishi mumkin bo'lgan holatlar.
   static const retryableCodes = {
     'network',
@@ -111,6 +121,7 @@ class CheckResult {
     'invalid_nonce',
     'face_service_error',
     'out_of_range',
+    'contract_number_required',
   };
 
   bool get canRetry => !success && retryableCodes.contains(code);

@@ -8,6 +8,7 @@ import '../../core/widgets/dialogs.dart';
 import '../../core/widgets/ui.dart';
 import '../profile/me_provider.dart';
 import 'attendance.dart';
+import 'home_screen.dart' show formatDistance;
 
 /// Natija: muvaffaqiyat yoki birinchi rad etish sababi (matn backend'dan, mantiq `code` bo'yicha).
 /// `pop(true)` — "Qayta urinish".
@@ -37,14 +38,16 @@ class ResultScreen extends ConsumerWidget {
             _ResultIcon(ok: ok),
             const SizedBox(height: 16),
             Text(
-              ok ? 'Muvaffaqiyatli!' : 'Tasdiqlanmadi',
+              ok ? (result.pendingReview ? 'Qabul qilindi' : 'Muvaffaqiyatli!') : 'Tasdiqlanmadi',
               textAlign: TextAlign.center,
               style: const TextStyle(fontSize: 30, fontWeight: FontWeight.w800, color: AppColors.text),
             ),
             const SizedBox(height: 6),
             Text(
               ok
-                  ? (result.isCheckIn ? 'Kelish tizimda qayd etildi' : 'Ketish tizimda qayd etildi')
+                  ? result.pendingReview
+                      ? 'Siz ofisdan tashqaridasiz — tekshiruvchi lokatsiyani ko\'rib tasdiqlaydi'
+                      : (result.isCheckIn ? 'Kelish tizimda qayd etildi' : 'Ketish tizimda qayd etildi')
                   : 'Davomatni qayd etishda muammo chiqdi',
               textAlign: TextAlign.center,
               style: const TextStyle(color: AppColors.textMuted, fontSize: 16),
@@ -121,7 +124,9 @@ class _SuccessDetails extends StatelessWidget {
     final time = result.isCheckIn ? record.checkInAt : record.checkOutAt;
     final distance = result.isCheckIn ? record.checkInDistanceM : record.checkOutDistanceM;
     final StatusBadge badge;
-    if (result.isCheckIn) {
+    if (result.pendingReview) {
+      badge = const StatusBadge('Tasdiq kutilmoqda', tone: BadgeTone.warning);
+    } else if (result.isCheckIn) {
       badge = record.isLate
           ? StatusBadge('${formatDuration(record.lateMinutes)} kech', tone: BadgeTone.danger)
           : const StatusBadge("O'z vaqtida");
@@ -170,12 +175,21 @@ class _SuccessDetails extends StatelessWidget {
                 child: Column(
                   children: [
                     _Row(icon: Icons.calendar_today_outlined, label: 'Sana va vaqt', value: _dateTime(time)),
-                    _Row(
-                      icon: Icons.location_on_outlined,
-                      label: 'Geozona',
-                      value: branch ?? '—',
-                      extra: distance == null ? null : 'Radius ichida ($distance m)',
-                    ),
+                    if (result.pendingReview)
+                      _Row(
+                        icon: Icons.location_on_outlined,
+                        label: 'Joylashuv',
+                        value: distance == null ? 'Ofisdan tashqarida' : 'Ofisdan ${formatDistance(distance)}',
+                        extra: 'Tasdiq kutilmoqda',
+                        extraColor: AppColors.warning,
+                      )
+                    else
+                      _Row(
+                        icon: Icons.location_on_outlined,
+                        label: 'Geozona',
+                        value: branch ?? '—',
+                        extra: distance == null ? null : 'Radius ichida ($distance m)',
+                      ),
                     const _Row(icon: Icons.face_retouching_natural, label: 'Yuz', value: 'Tasdiqlandi'),
                     _Row(icon: Icons.tag, label: 'Yozuv ID', value: '#${record.id}'),
                   ],
@@ -286,12 +300,13 @@ class _FailureDetails extends StatelessWidget {
 }
 
 class _Row extends StatelessWidget {
-  const _Row({required this.icon, required this.label, required this.value, this.extra});
+  const _Row({required this.icon, required this.label, required this.value, this.extra, this.extraColor});
 
   final IconData icon;
   final String label;
   final String value;
   final String? extra;
+  final Color? extraColor;
 
   @override
   Widget build(BuildContext context) {
@@ -308,7 +323,10 @@ class _Row extends StatelessWidget {
             children: [
               Text(value, style: const TextStyle(fontWeight: FontWeight.w700)),
               if (extra != null)
-                Text(extra!, style: const TextStyle(color: AppColors.success, fontSize: 12, fontWeight: FontWeight.w600)),
+                Text(
+                  extra!,
+                  style: TextStyle(color: extraColor ?? AppColors.success, fontSize: 12, fontWeight: FontWeight.w600),
+                ),
             ],
           ),
         ],

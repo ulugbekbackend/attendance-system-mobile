@@ -68,12 +68,14 @@ class AttendanceRepository {
     LocationData location, {
     required String nonce,
     required String action,
+    String contractNumber = '',
   }) async {
     try {
       final form = FormData.fromMap({
         ...location.toForm(),
         'nonce': nonce,
         'challenge': action,
+        if (contractNumber.isNotEmpty) 'contract_number': contractNumber,
         'photo': MultipartFile.fromBytes(photo, filename: 'selfie.jpg', contentType: DioMediaType('image', 'jpeg')),
       });
       final path = kind == CheckKind.checkIn ? '/attendance/check-in/' : '/attendance/check-out/';
@@ -81,7 +83,7 @@ class AttendanceRepository {
       final data = response.data!;
       return CheckResult(
         success: true,
-        code: 'ok',
+        code: data['code'] as String? ?? 'ok',
         message: data['message'] as String,
         kind: kind,
         attendance: Attendance.fromJson(data['attendance'] as Map<String, dynamic>),
