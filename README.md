@@ -100,4 +100,5 @@ Butun tizim bo'yicha (backend, web panel, mobil ilova):
 - 🟡 **MVP** — ✅ ma'lumotlar modeli va admin · ✅ yuzni tanish servisi · ✅ check-in / check-out API · ✅ mobil ilova · ⬜ bitta filialda pilot
 - ⬜ **Ishonchlilik** — rasm bilan aldashdan himoya (liveness), yuk testi, xatolarni kuzatish
 - ⬜ **Boshqaruv paneli** — HR va rahbarlar uchun web panel
+- ✅ **Undiruvchilar davomati** — ofisdan tashqarida Keldim/Ketdim (shartnoma raqami bilan), panelda tekshiruvchi tasdig'i · ⬜ Telegram xabarlari
 - ⬜ **Avtomatlashtirish** — kelmaganlarni avtomatik belgilash, oylik Excel tabel, Telegram xabarlari
